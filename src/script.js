@@ -966,7 +966,7 @@
 		drawShishi(over, t);
 		const wind = windAt(t);
 		for (const leaf of leaves) {
-			if (dt) leaf.update(dt, t, wind);
+			if (dt) leaf.update(reduceMotion.matches ? dt * 0.5 : dt, t, wind);
 			leaf.draw(leaf.layer.front ? fbuf : over);
 		}
 		put(under, underImg, underC.getContext("2d"));
@@ -996,18 +996,15 @@
 		updateView();
 		populate();
 		populateClouds();
-		if (reduceMotion.matches) {
-			render(0, 0); // une seule image fixe
-			return;
-		}
+		// Comme dans focus : avec « réduire les animations », on ne fige pas la page
+		// (moins de feuilles, qui tombent plus lentement), sinon rien ne bouge sur le téléphone.
 		last = performance.now() / 1000;
 		rafId = requestAnimationFrame(frame);
 	}
 
-	window.addEventListener("resize", () => {
-		updateView();
-		if (reduceMotion.matches) render(0, 0);
-	});
-	reduceMotion.addEventListener("change", start);
+	window.addEventListener("resize", updateView);
 	start();
+	// Anciens Safari (avant iOS 14) : pas d'addEventListener sur matchMedia, seulement addListener.
+	if (reduceMotion.addEventListener) reduceMotion.addEventListener("change", start);
+	else if (reduceMotion.addListener) reduceMotion.addListener(start);
 })();
