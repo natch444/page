@@ -1,89 +1,214 @@
+:root {
+	--ink: #3a2622;
+	--ink-soft: #5d4339;
+	--torii: #c23a2b;
+	--glass: rgba(255, 249, 240, 0.5);
+	--glass-border: rgba(255, 255, 255, 0.6);
+	--font-title: "Shippori Mincho B1", "Hiragino Mincho ProN", Georgia, serif;
+	--font-body: "Zen Kaku Gothic New", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
 html,
 body {
 	margin: 0;
 	padding: 0;
-	font-family: "Georgia", serif;
-	background: linear-gradient(#faead4, #ffcf8c);
 }
 
-canvas {
+body {
+	min-height: 100svh;
+	font-family: var(--font-body);
+	color: var(--ink);
+	background: #7db3ee;
+}
+
+/* ---------- Décor ---------- */
+
+.backdrop {
 	position: fixed;
 	inset: 0;
 	z-index: 0;
+	overflow: hidden;
 	pointer-events: none;
 }
 
+/* Le décor est peint en 480×270 puis agrandi sans lissage. */
+.pixel {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: 50% 100%;
+	image-rendering: pixelated;
+	pointer-events: none;
+}
+
+/* Les nuages défilent sur leur propre canvas, à la résolution de l'écran. */
+#clouds {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+#leaves-front {
+	z-index: 3;
+}
+
+/* ---------- Navigation ---------- */
+
 .topbar {
 	position: fixed;
-	top: 0;
-	width: 100%;
+	top: 16px;
+	left: 0;
+	right: 0;
 	z-index: 2;
-	background: rgba(255, 255, 255, 0.7);
-	backdrop-filter: blur(8px);
-}
-
-.topbar nav {
 	display: flex;
 	justify-content: center;
-	gap: 30px;
-	padding: 15px;
+	pointer-events: none;
 }
 
-.topbar a {
-	text-decoration: none;
-	color: #4b2e2e;
-	font-weight: bold;
+.pill {
+	display: flex;
+	gap: 4px;
+	padding: 5px;
+	border-radius: 999px;
+	background: var(--glass);
+	border: 1px solid var(--glass-border);
+	backdrop-filter: blur(12px) saturate(1.2);
+	-webkit-backdrop-filter: blur(12px) saturate(1.2);
+	box-shadow: 0 10px 30px -12px rgba(80, 40, 20, 0.35);
+	pointer-events: auto;
 }
+
+.pill a {
+	padding: 7px 18px;
+	border-radius: 999px;
+	color: var(--ink);
+	font-weight: 500;
+	font-size: 0.95rem;
+	letter-spacing: 0.04em;
+	text-decoration: none;
+	transition:
+		background-color 0.2s,
+		color 0.2s;
+}
+
+.pill a:hover {
+	background: rgba(194, 58, 43, 0.12);
+}
+
+.pill a[aria-current="page"] {
+	background: var(--torii);
+	color: #fff8f0;
+}
+
+.pill a:focus-visible {
+	outline: 2px solid var(--torii);
+	outline-offset: 2px;
+}
+
+/* ---------- Contenu ---------- */
 
 main {
 	position: relative;
 	z-index: 1;
 }
 
+/* Le contenu se place dans le ciel, au-dessus de la scène. */
 .section {
-	min-height: 100vh;
-	padding-top: 80px;
+	min-height: 100svh;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
-}
-
-.section.center {
+	justify-content: flex-start;
+	padding: clamp(72px, 10vh, 120px) 20px 40px;
 	text-align: center;
 }
 
+/* Toute la carte est dimensionnée en em à partir de cette taille de police, qui suit la hauteur
+   de l'écran : la carte grandit avec l'écran mais reste au-dessus du torii (le décor est calé en bas,
+   le haut du torii est vers 64 % de la hauteur ; sur écran très large il remonte, d'où le terme en vw). */
+.card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	font-size: clamp(13px, min(2.2vh, 4vh - 0.925vw), 30px);
+	max-width: min(26.25em, 100%);
+	padding: 1.75em 2.75em 1.5em;
+	border-radius: 1.75em;
+	background: rgba(255, 249, 240, 0.4);
+	border: 1px solid var(--glass-border);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	box-shadow: 0 24px 60px -28px rgba(70, 35, 20, 0.5);
+}
+
 .avatar {
-	width: 140px;
-	height: 140px;
+	width: 8.25em;
+	height: 8.25em;
+	margin-bottom: 1.125em;
+	padding: 0.25em;
 	border-radius: 50%;
 	object-fit: cover;
-	border: 3px solid rgba(255, 255, 255, 0.8);
-	margin-bottom: 20px;
+	background: linear-gradient(140deg, #f0b450, #c23a2b 55%, #7a2a2a);
+	box-shadow:
+		0 0 0 0.25em rgba(255, 249, 240, 0.75),
+		0 0.9em 1.9em -0.75em rgba(90, 30, 20, 0.55);
 }
 
 h1 {
-	font-size: 2.5rem;
 	margin: 0;
+	font-family: var(--font-title);
+	font-weight: 800;
+	font-size: 3em;
+	line-height: 1.1;
+	letter-spacing: 0.06em;
 }
 
 .description {
-	max-width: 400px;
-	margin: 15px 0 25px;
-	line-height: 1.6;
+	max-width: 34ch;
+	margin: 0.625em 0 1.125em;
+	line-height: 1.7;
+	color: var(--ink-soft);
 }
 
 .socials {
 	display: flex;
-	gap: 20px;
+	gap: 1.25em;
 }
 
 .socials a {
-	font-size: 1.5rem;
+	font-size: 1.5em;
 	text-decoration: none;
 	transition: transform 0.2s;
 }
 
 .socials a:hover {
 	transform: scale(1.2);
+}
+
+/* Sur mobile, on recadre pour garder le Fuji et le torii. */
+@media (max-width: 640px) {
+	.pixel {
+		object-position: 42% 100%;
+	}
+
+	.card {
+		padding: 1.5em 1.75em 1.25em;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.socials a,
+	.pill a {
+		transition: none;
+	}
 }

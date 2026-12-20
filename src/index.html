@@ -1,36 +1,49 @@
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home</title>
+<link rel="icon" type="image/png" href="assets/maple-leaf.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<canvas id="canvas"></canvas>
+<div class="backdrop" aria-hidden="true">
+  <canvas id="sky" class="pixel" width="480" height="270"></canvas>
+  <canvas id="clouds"></canvas>
+  <canvas id="scene" class="pixel" width="480" height="270"></canvas>
+</div>
 
 <header class="topbar">
-  <nav>
-    <a href="index.html">Home</a>
+  <nav class="pill">
+    <a href="index.html" aria-current="page">Home</a>
     <a href="wip.html">WIP</a>
   </nav>
 </header>
 
 <main>
-  <section id="home" class="section center">
-    <img class="avatar" src="assets/pp.png" alt="Photo de profil">
+  <section id="home" class="section">
+    <div class="card">
+      <img class="avatar" src="assets/pp.png" alt="Photo de profil">
 
-    <h1>natch</h1>
-    <p class="description">
-      Hello World \o/
-    </p>
+      <h1>natch</h1>
+      <p class="description">
+        Hello World \o/
+      </p>
 
-    <div class="socials">
-      <a href="https://github.com/" target="_blank">🌱</a>
-      <a href="https://linkedin.com/" target="_blank">💼</a>
+      <div class="socials">
+        <a href="https://github.com/" target="_blank" rel="noopener noreferrer">🌱</a>
+        <a href="https://linkedin.com/" target="_blank" rel="noopener noreferrer">💼</a>
+      </div>
     </div>
   </section>
-
 </main>
-<script src="script.js"></script> 
+
+<canvas id="leaves-front" class="pixel" width="480" height="270" aria-hidden="true"></canvas>
+<script src="script.js"></script>
 </body>
 </html>
