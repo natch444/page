@@ -133,6 +133,11 @@ main {
 	text-align: center;
 }
 
+/* Une seule section affichée à la fois (voir nav.js) : sans cette règle, display: flex l'emporterait sur hidden. */
+.section[hidden] {
+	display: none;
+}
+
 /* Toute la carte est dimensionnée en em à partir de cette taille de police, qui suit la hauteur
    de l'écran : la carte grandit avec l'écran mais reste au-dessus du torii (le décor est calé en bas,
    le haut du torii est vers 64 % de la hauteur ; sur écran très large il remonte, d'où le terme en vw). */

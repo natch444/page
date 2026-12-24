@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap">
 <!-- Augmenter ?v= à chaque mise à jour : évite que le téléphone garde une ancienne version en cache -->
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -21,14 +21,14 @@
 
 <header class="topbar">
   <nav class="pill">
-    <a href="index.html" aria-current="page">Home</a>
-    <a href="musique.html">Musique</a>
-    <a href="wip.html">WIP</a>
+    <a href="#home" data-page="home" aria-current="page">Home</a>
+    <a href="#musique" data-page="musique">Musique</a>
+    <a href="#wip" data-page="wip">WIP</a>
   </nav>
 </header>
 
 <main>
-  <section id="home" class="section">
+  <section class="section" data-page="home" data-title="Home">
     <div class="card">
       <img class="avatar" src="assets/pp.png" alt="Photo de profil">
 
@@ -43,9 +43,24 @@
       </div>
     </div>
   </section>
+
+  <section class="section" data-page="musique" data-title="Musique" hidden>
+    <div class="card card-music">
+      <h1>Musique</h1>
+      <div id="playlists" class="playlists"></div>
+    </div>
+  </section>
+
+  <section class="section" data-page="wip" data-title="WIP" hidden>
+    <div class="card">
+      <h1>WIP 🏗️</h1>
+    </div>
+  </section>
 </main>
 
 <canvas id="leaves-front" class="pixel" width="480" height="270" aria-hidden="true"></canvas>
 <script src="script.js?v=5"></script>
+<script src="music.js?v=1"></script>
+<script src="nav.js?v=1"></script>
 </body>
 </html>
