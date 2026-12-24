@@ -58,6 +58,15 @@ body {
 	pointer-events: none;
 }
 
+/* Le chat, placé par cat.js en bas de la carte visible. */
+#cat {
+	position: fixed;
+	z-index: 2;
+	display: none;
+	image-rendering: pixelated;
+	pointer-events: none;
+}
+
 #leaves-front {
 	z-index: 3;
 }
@@ -145,15 +154,16 @@ main {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	font-size: clamp(13px, min(2.2vh, 4vh - 0.925vw), 30px);
+	font-size: clamp(13px, min(2.05vh, 3.73vh - 0.862vw), 30px);
 	/* Même taille sur toutes les sections (celle de la carte Home), quel que soit le contenu :
 	   si ça dépasse, on défile dans la carte. La hauteur ne descend jamais jusqu'au torii. */
 	width: min(26.25em, 100%);
-	height: min(23em, calc(60svh - clamp(72px, 10vh, 120px)));
+	height: 24.5em;
 	overflow-y: auto;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(194, 58, 43, 0.45) transparent;
-	padding: 1.75em 2.75em 1.5em;
+	/* En bas, la place du chat (cat.js). */
+	padding: 1.75em 2.75em var(--cat-space, 2.9em);
 	border-radius: 1.75em;
 	background: rgba(255, 249, 240, 0.4);
 	border: 1px solid var(--glass-border);
@@ -279,7 +289,7 @@ h1 {
 	}
 
 	.card {
-		padding: 1.5em 1.75em 1.25em;
+		padding: 1.5em 1.75em var(--cat-space, 2.9em);
 	}
 }
 
