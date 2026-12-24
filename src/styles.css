@@ -146,7 +146,13 @@ main {
 	flex-direction: column;
 	align-items: center;
 	font-size: clamp(13px, min(2.2vh, 4vh - 0.925vw), 30px);
-	max-width: min(26.25em, 100%);
+	/* Même taille sur toutes les sections (celle de la carte Home), quel que soit le contenu :
+	   si ça dépasse, on défile dans la carte. La hauteur ne descend jamais jusqu'au torii. */
+	width: min(26.25em, 100%);
+	height: min(23em, calc(60svh - clamp(72px, 10vh, 120px)));
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(194, 58, 43, 0.45) transparent;
 	padding: 1.75em 2.75em 1.5em;
 	border-radius: 1.75em;
 	background: rgba(255, 249, 240, 0.4);
@@ -154,6 +160,16 @@ main {
 	backdrop-filter: blur(10px);
 	-webkit-backdrop-filter: blur(10px);
 	box-shadow: 0 24px 60px -28px rgba(70, 35, 20, 0.5);
+}
+
+/* Contenu centré verticalement, sans couper le haut quand il faut défiler
+   (justify-content: center le couperait). */
+.card > :first-child {
+	margin-top: auto;
+}
+
+.card > :last-child {
+	margin-bottom: auto;
 }
 
 .avatar {
@@ -202,18 +218,13 @@ h1 {
 
 /* ---------- Musique ---------- */
 
-/* La carte reste au-dessus du torii (vers 64 % de la hauteur) : s'il y a beaucoup de playlists,
-   c'est la liste qui défile, pas la carte qui descend. */
-.card-music {
-	width: min(26.25em, 100%);
-	max-height: calc(60svh - clamp(72px, 10vh, 120px));
-}
-
+/* Le titre reste en place : s'il y a beaucoup de playlists, c'est la liste qui défile. */
 .playlists {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr));
 	gap: 0.75em;
 	width: 100%;
+	flex-shrink: 1;
 	min-height: 0;
 	margin-top: 1.125em;
 	padding: 0.25em;
