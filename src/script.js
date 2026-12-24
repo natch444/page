@@ -276,14 +276,16 @@
 	const inRiver = (x, y) => x >= 0 && y >= 0 && x < W && y < H && RIVER[y * W + x] === 1;
 	const HORIZON = 198;
 
+	// Flancs concaves : raides près du sommet, qui s'étalent largement vers la base (moins « pyramide »).
 	const fujiPoly = [
-		...cubicPts([12, 210], [78, 180], [123, 108], [149.1, 76.2]),
-		...quadPts([149.1, 76.2], [152.4, 73.2], [156.3, 74.7]),
-		...quadPts([156.3, 74.7], [159.9, 73.2], [164.1, 76.5]),
-		...cubicPts([164.1, 76.5], [192, 108], [240, 180], [318, 210]),
+		...cubicPts([-70, 206], [30, 198], [112, 142], [141.6, 86.4]),
+		...quadPts([141.6, 86.4], [146.4, 82.2], [151.5, 83.4]),
+		...quadPts([151.5, 83.4], [156.3, 81.6], [161.1, 83.4]),
+		...quadPts([161.1, 83.4], [166.2, 82.2], [171, 86.4]),
+		...cubicPts([171, 86.4], [200, 142], [282, 198], [384, 206]),
 	];
 	const FUJI = polyMask(fujiPoly);
-	const PEAK = [156.3, 74.4];
+	const PEAK = [156.3, 82.2];
 
 	const PIVOT = [333, 238.5];
 	const TUBE = { from: -28.5, to: 23, half: 3 };
@@ -328,7 +330,7 @@
 								const fine2 = Math.floor(side * 30);
 				const depth = 34 + (hash(fine2, 3) < 0.4 ? hash(fine2, 5) * 30 : hash(fine2, 9) * 5);
 				if (dy < depth - 1 || (dy < depth + 1 && bayer(x, y) < 0.5)) c = side < -0.06 ? F.snowSh : F.snow;
-				const haze = (y - 160) / 50;
+				const haze = (y - 168) / 42;
 				if (haze > 0 && bayer(x, y) < haze) c = F.haze;
 				b.set(x, y, c);
 			}
@@ -741,6 +743,154 @@
 		for (const s of sparkles) if (Math.sin(t * s.speed + s.phase) > 0.75) buf.set(s.x, s.y, C.white);
 	}
 
+	// ---------- samouraï qui médite sous l'érable (même style que le projet focus) ----------
+	// Dessiné dans un petit tampon puis entouré d'un contour sombre, comme dans focus.
+	const SAM = {
+		x: 93, // centre, au pied de l'érable
+		y: 249, // sol
+		ink: rgb("#1d1626"),
+		hair: rgb("#3a2c40"),
+		band: rgb("#fff8ea"),
+		band2: rgb("#d8cdbd"),
+		red: rgb("#d63a2c"),
+		skin: rgb("#f2bd8f"),
+		skin2: rgb("#cf8f66"),
+		blush: rgb("#ec8f7a"),
+		robe: rgb("#3f66b0"),
+		robe2: rgb("#2f4b88"),
+		sleeve: rgb("#527dcb"),
+		pants: rgb("#6b6478"),
+		pants2: rgb("#4d475c"),
+		saya: rgb("#2a1f2e"),
+		tsuka: rgb("#a3342b"),
+		gold: rgb("#e8b23c"),
+	};
+	const SAM_HEAD = [
+		"...hhhh.........",
+		"...hhhhh........",
+		"....rr..........",
+		"...hhhhhhhhhh...",
+		"..hhhhhhhhhhhh..",
+		".hhhhhhhhhhhhh..",
+		".wwwwwwwwwwwwww.",
+		".WWWWWWWWWWWWWW.",
+		".hhhsssssssssss.",
+		".hhssssssssssss.",
+		".hSssssssssssss.",
+		".hSssssssssssss.",
+		".hSsspsssssssps.",
+		"..hsssshhhhhss..",
+		"..hhsssssSssss..",
+		"....hhhhhhhh....",
+	];
+	// Corps assis en tailleur, de trois quarts vers la droite (x de -12 à 11, y de -22 à -2).
+	const SAM_BODY = [
+		"........DRRRwRRR........",
+		"......LDDRRRRwRRL.......",
+		".....LLDDRRRRRwRLL......",
+		".....LLDDRRRRRRRLL......",
+		".....LLDDRRRRRRRLLL.....",
+		"....LLLDDRRRRRRRLLL.....",
+		"....LLLDDRRRRRRRRLLL....",
+		"....LLLooooooooooLLL....",
+		"....LLLooooooooooLLL....",
+		"...LLLLDDRRRRRRRRLLLL...",
+		"...LLLLLDRRRRRRRLLLLL...",
+		"...LLLLLLLssssLLLLLLL...",
+		"..QLLLLLLSssssSLLLLLLP..",
+		".QQPLLLLLLLLLLLLLLLLPPP.",
+		"QQPPPPPPPPPPPPPPPPPPPPPP",
+		"QQPPPPPPPPPPQPPPPPPPPPPP",
+		"QQPPPPPPPPPQQPPPPPPPPPPP",
+		"QQPPPPPPPPPQQPPPPPPPPPPP",
+		"QQQPPPPPPPQQQQPPPPPPPPPP",
+		".QQQQQPPPQQ..QQPPPPPPPPP",
+		"..QQQQQQQQ....QQQQQQQQQ.",
+	];
+	const SAM_COL = {
+		h: SAM.hair,
+		w: SAM.band,
+		W: SAM.band2,
+		r: SAM.red,
+		s: SAM.skin,
+		S: SAM.skin2,
+		p: SAM.blush,
+		R: SAM.robe,
+		D: SAM.robe2,
+		L: SAM.sleeve,
+		o: SAM.red,
+		P: SAM.pants,
+		Q: SAM.pants2,
+	};
+	const SBW = 64;
+	const SBH = 44;
+	const samBuf = new Buf(SBW, SBH);
+	function samLine(bf, x0, y0, x1, y1, size, col) {
+		const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+		const o = Math.floor(size / 2);
+		for (let i = 0; i <= n; i++) bf.rect(Math.round(x0 + ((x1 - x0) * i) / n) - o, Math.round(y0 + ((y1 - y0) * i) / n) - o, size, size, col);
+	}
+	function drawSamurai(buf, t) {
+		const bf = samBuf;
+		bf.d.fill(0);
+		// Origine : centre du samouraï, au sol (40, 41) dans le petit tampon.
+		const ox = 40;
+		const oy = 41;
+		const R = (x, y, w, h, c) => bf.rect(ox + x, oy + y, w, h, c);
+		const L = (x0, y0, x1, y1, sz, c) => samLine(bf, ox + x0, oy + y0, ox + x1, oy + y1, sz, c);
+
+		// Respiration lente : le buste monte d'un pixel à l'inspiration.
+		const b = Math.sin((t * TAU) / 6) > 0.25 ? -1 : 0;
+		// Bandeau qui flotte, plus fort pendant les rafales qui poussent les feuilles.
+		const gust = clamp(windAt(t) / 20, 0, 1);
+		const flap = Math.round(Math.sin(t * 4.2) * (1 + gust) + Math.sin(t * 7.3) * 0.6);
+		const reach = Math.round(gust * 3);
+
+		// Katana posé au sol, derrière lui.
+		L(-34, -1, -19, -1, 2, SAM.saya);
+		L(-18, -1, -14, -1, 2, SAM.tsuka);
+		R(-19, -3, 1, 4, SAM.gold);
+
+		// Bandeau (derrière la tête).
+		L(-8, -30 + b, -13 - reach, -27 + b + flap, 2, SAM.band);
+		L(-8, -29 + b, -11 - reach, -25 + b + flap, 1, SAM.band2);
+
+		// Corps assis en tailleur : le buste (13 premières lignes) suit la respiration.
+		SAM_BODY.forEach((row, j) => {
+			const torso = j < 13;
+			for (let i = 0; i < row.length; i++) {
+				const c = SAM_COL[row[i]];
+				if (!c) continue;
+				R(-12 + i, -21 + j, 1, 1, c);
+				if (torso && b) R(-12 + i, -21 + j + b, 1, 1, c);
+			}
+		});
+
+		// Tête, yeux fermés.
+		const hy = -37 + b;
+		SAM_HEAD.forEach((row, j) => {
+			for (let i = 0; i < row.length; i++) {
+				const c = SAM_COL[row[i]];
+				if (c) R(-8 + i, hy + j, 1, 1, c);
+			}
+		});
+		R(-2, hy + 11, 3, 1, SAM.ink);
+		R(3, hy + 11, 3, 1, SAM.ink);
+		R(-2, hy + 8, 3, 1, SAM.hair);
+		R(3, hy + 8, 3, 1, SAM.hair);
+
+		// Contour sombre automatique, puis collage dans la scène.
+		const px = SAM.x - ox;
+		const py = SAM.y - oy;
+		for (let y = -1; y <= SBH; y++) {
+			for (let x = -1; x <= SBW; x++) {
+				const c = bf.get(x, y);
+				if (c) buf.set(px + x, py + y, c);
+				else if (bf.get(x - 1, y) || bf.get(x + 1, y) || bf.get(x, y - 1) || bf.get(x, y + 1)) buf.set(px + x, py + y, SAM.ink);
+			}
+		}
+	}
+
 	function drawShishi(buf, t) {
 		const p = (t % 8) / 8;
 		const mouth = drawTube(buf, tubeAngle(p));
@@ -964,6 +1114,7 @@
 		fbuf.d.fill(0);
 		drawWater(under, t, dt);
 		drawShishi(over, t);
+		drawSamurai(over, t);
 		const wind = windAt(t);
 		for (const leaf of leaves) {
 			if (dt) leaf.update(reduceMotion.matches ? dt * 0.5 : dt, t, wind);

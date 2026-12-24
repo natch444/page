@@ -195,6 +195,67 @@ h1 {
 	transform: scale(1.2);
 }
 
+/* ---------- Musique ---------- */
+
+/* La carte reste au-dessus du torii (vers 64 % de la hauteur) : s'il y a beaucoup de playlists,
+   c'est la liste qui défile, pas la carte qui descend. */
+.card-music {
+	width: min(26.25em, 100%);
+	max-height: calc(60svh - clamp(72px, 10vh, 120px));
+}
+
+.playlists {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr));
+	gap: 0.75em;
+	width: 100%;
+	min-height: 0;
+	margin-top: 1.125em;
+	padding: 0.25em;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(194, 58, 43, 0.45) transparent;
+}
+
+.playlist {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 3.25em;
+	padding: 0.75em 1em;
+	border-radius: 1em;
+	background: rgba(255, 249, 240, 0.55);
+	border: 1px solid var(--glass-border);
+	box-shadow: 0 0.6em 1.2em -0.8em rgba(80, 40, 20, 0.45);
+	color: var(--ink);
+	font-weight: 500;
+	line-height: 1.35;
+	letter-spacing: 0.02em;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+	transition:
+		background-color 0.2s,
+		color 0.2s,
+		transform 0.2s;
+}
+
+.playlist:hover {
+	background: var(--torii);
+	color: #fff8f0;
+	transform: translateY(-2px);
+}
+
+.playlist:focus-visible {
+	outline: 2px solid var(--torii);
+	outline-offset: 2px;
+}
+
+.playlists-empty {
+	grid-column: 1 / -1;
+	margin: 0;
+	color: var(--ink-soft);
+}
+
 /* Sur mobile, on recadre pour garder le Fuji et le torii. */
 @media (max-width: 640px) {
 	.pixel {
@@ -208,6 +269,7 @@ h1 {
 
 @media (prefers-reduced-motion: reduce) {
 	.socials a,
+	.playlist,
 	.pill a {
 		transition: none;
 	}
