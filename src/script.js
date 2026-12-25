@@ -260,7 +260,7 @@
 		bamboo: pal(["#3e6420", "#5f8f2e", "#8fbf45", "#c5e36a"]),
 		wall: { plaster: rgb("#f4e6c6"), shade: rgb("#d8c49c"), line: rgb("#ffffff"), base: rgb("#8f8279"), roof: rgb("#33405c"), roofHi: rgb("#5d6f96") },
 		gravel: { base: rgb("#f2ead6"), line: rgb("#d8caa8"), shade: rgb("#d4d2da") },
-		lantern: { lit: rgb("#d4d0c6"), mid: rgb("#a39f98"), sh: rgb("#6f6f7d"), out: rgb("#4a4a58"), win: rgb("#ffd27a"), win2: rgb("#ffb347") },
+		lantern: { lit: rgb("#d4d0c6"), mid: rgb("#a39f98"), sh: rgb("#6f6f7d"), out: rgb("#4a4a58"), win: rgb("#ffd17b"), win2: rgb("#ffb549") },
 		wood: [rgb("#4a3022"), rgb("#6b4a30"), rgb("#9a7452")],
 		flower: [rgb("#e8281e"), rgb("#a8121a"), rgb("#ff5a3c")],
 		white: rgb("#ffffff"),
@@ -290,12 +290,126 @@
 	const PIVOT = [333, 238.5];
 	const TUBE = { from: -28.5, to: 23, half: 3 };
 
+	// ---------- ambiance : météo et heure du visiteur ----------
+	// mood.kind : null (beau temps), "rain", "snow" ou "storm" ; mood.night : vrai la nuit.
+	// Par défaut (et en cas d'échec), c'est le décor de jour ensoleillé, sans aucun changement.
+	let mood = { kind: null, night: false };
+	const SKIES = {
+		rain: pal(["#5d6f86", "#6c7e94", "#7d8ea2", "#909fb0", "#a5b2c0", "#bac4cf", "#cdd4dc"]),
+		storm: pal(["#2c3546", "#364152", "#424e60", "#4f5c6e", "#5e6a7c", "#6d798a", "#7e8998"]),
+		snow: pal(["#8fa3bd", "#9db0c7", "#acbdd1", "#bccadb", "#cbd6e4", "#dae2ec", "#e8eef4"]),
+		night: pal(["#0a0f2c", "#0f163a", "#141e48", "#1b2856", "#243364", "#2f4272", "#3d5180"]),
+	};
+	// Étalonnage : on désature, puis on multiplie chaque canal (assombrir, bleuir la nuit).
+	const GRADES = {
+		rain: { desat: 0.35, mul: [0.8, 0.84, 0.92], add: 0 },
+		storm: { desat: 0.45, mul: [0.6, 0.64, 0.74], add: 0 },
+		snow: { desat: 0.35, mul: [0.95, 0.98, 1.04], add: 10 },
+		night: { desat: 0.35, mul: [0.34, 0.4, 0.64], add: 0 },
+	};
+	// Couleurs qui éclairent : elles ne sont jamais assombries (fenêtre de la lanterne).
+	// Elles doivent rester uniques : aucune autre partie du décor ne les utilise.
+	const GLOW = new Set([C.lantern.win, C.lantern.win2, rgb("#ff7646"), rgb("#d9502f"), rgb("#ffb26e"), rgb("#ffd79a")]);
+
+	// La nuit, les lanternes éclairent ce qui les entoure : près d'elles, chaque pixel reprend
+	// une partie de sa couleur de jour, réchauffée. Niveaux tramés pour garder l'aspect pixel art.
+	const LIGHTS = [
+		{ x: 116, y: 222, r: 44, k: 1 }, // chōchin à côté du samouraï
+		{ x: 459, y: 226, r: 22, k: 0.6 }, // lanterne de pierre du jardin
+	];
+	const lightLv = new Float32Array(W * H);
+	const lightRaw = new Float32Array(W * H); // intensité continue, sans trame
+	for (const l of LIGHTS) {
+		for (let y = Math.floor(l.y - l.r); y <= l.y + l.r; y++) {
+			for (let x = Math.floor(l.x - l.r); x <= l.x + l.r; x++) {
+				if (x < 0 || y < 0 || x >= W || y >= H) continue;
+				const d = Math.hypot(x - l.x, (y - l.y) * 1.5) / l.r;
+				if (d >= 1) continue;
+				const v = Math.pow(1 - d, 1.4) * l.k;
+				if (v > lightRaw[y * W + x]) lightRaw[y * W + x] = v;
+				const lv = Math.floor(v * 3 + bayer(x, y) * 0.999) / 3;
+				if (lv > lightLv[y * W + x]) lightLv[y * W + x] = lv;
+			}
+		}
+	}
+	function lightUp(orig, dark, a) {
+		a *= 0.85;
+		const mix = (o, d, m) => clamp(Math.round(d + (o * m - d) * a), 0, 255);
+		const r = mix(orig & 255, dark & 255, 1);
+		const g = mix((orig >> 8) & 255, (dark >> 8) & 255, 0.84);
+		const b = mix((orig >> 16) & 255, (dark >> 16) & 255, 0.6);
+		return ((orig & 0xff000000) | (b << 16) | (g << 8) | r) >>> 0;
+	}
+	// Pixels du samouraï dessinés à cette image : la lumière les traite à part (voir shade).
+	const samMark = new Uint8Array(W * H);
+	const samPix = [];
+	// Zone éclairée du samouraï : tout son côté tourné vers la lanterne, de la tête aux genoux.
+	const samLit = (i) => Math.hypot((i % W) - 116, (Math.floor(i / W) - 222) * 0.7) < 27;
+
+	// Couleur finale d'un pixel du décor : étalonnage de l'ambiance, puis lumière des lanternes.
+	function shade(c, i) {
+		// Le samouraï n'a pas de trame ni de teinte ajoutée : le côté tourné vers la lanterne
+		// reprend exactement ses couleurs de jour, le reste garde les couleurs de nuit.
+		if (samMark[i] && mood.night) return samLit(i) ? c : grade(c);
+		const out = grade(c);
+		return mood.night && lightLv[i] && !GLOW.has(c) ? lightUp(c, out, lightLv[i]) : out;
+	}
+	function applyGrade(c, g) {
+		let r = c & 255;
+		let gr = (c >> 8) & 255;
+		let b = (c >> 16) & 255;
+		const l = 0.3 * r + 0.59 * gr + 0.11 * b;
+		r = (r + (l - r) * g.desat) * g.mul[0] + g.add;
+		gr = (gr + (l - gr) * g.desat) * g.mul[1] + g.add;
+		b = (b + (l - b) * g.desat) * g.mul[2] + g.add;
+		return ((c & 0xff000000) | (clamp(Math.round(b), 0, 255) << 16) | (clamp(Math.round(gr), 0, 255) << 8) | clamp(Math.round(r), 0, 255)) >>> 0;
+	}
+	const gradeCache = new Map();
+	function grade(c) {
+		if (!c || GLOW.has(c)) return c;
+		let out = gradeCache.get(c);
+		if (out === undefined) {
+			out = c;
+			if (mood.kind) out = applyGrade(out, GRADES[mood.kind]);
+			if (mood.night) out = applyGrade(out, GRADES.night);
+			gradeCache.set(c, out);
+		}
+		return out;
+	}
+	const graded = () => mood.kind || mood.night;
+	function gradeBuf(src) {
+		const b = new Buf(src.w, src.h);
+		for (let i = 0; i < src.d.length; i++) b.d[i] = src.d[i] ? shade(src.d[i], i) : 0;
+		return b;
+	}
+
 	// ---------- calque : ciel ----------
 	function paintSky() {
 		const b = new Buf();
+		let tones = C.sky;
+		if (mood.kind) tones = mood.night ? SKIES[mood.kind].map((c) => applyGrade(c, GRADES.night)) : SKIES[mood.kind];
+		else if (mood.night) tones = SKIES.night;
 		for (let y = 0; y < H; y++) {
 			const v = Math.pow(clamp(y / HORIZON, 0, 1), 1.25) * 6.99;
-			for (let x = 0; x < W; x++) b.set(x, y, ramp(C.sky, v - 0.5, x, y, 0.3));
+			for (let x = 0; x < W; x++) b.set(x, y, ramp(tones, v - 0.5, x, y, 0.3));
+		}
+		// Nuit claire : étoiles et croissant de lune.
+		if (mood.night && !mood.kind) {
+			for (let i = 0; i < 90; i++) {
+				const x = Math.floor(hash(i, 21) * W);
+				const y = Math.floor(Math.pow(hash(i, 22), 1.4) * 150);
+				const bright = hash(i, 23) > 0.85;
+				b.set(x, y, bright ? C.white : rgb(hash(i, 24) > 0.5 ? "#c9d4f2" : "#f2e8c9"));
+				if (bright) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) b.set(x + dx, y + dy, rgb("#7f8fc4"));
+			}
+			const [mx, my, mr] = [96, 34, 8];
+			for (let y = my - mr - 4; y <= my + mr + 4; y++) {
+				for (let x = mx - mr - 4; x <= mx + mr + 4; x++) {
+					const d = Math.hypot(x - mx, y - my);
+					const cut = Math.hypot(x - mx - 4, y - my + 2);
+					if (d <= mr && cut > mr - 1) b.set(x, y, d > mr - 1.5 || cut < mr + 0.5 ? rgb("#e6dcb8") : rgb("#fbf4dc"));
+				}
+			}
 		}
 		return b;
 	}
@@ -307,7 +421,7 @@
 		const b = new Buf(cw, ch);
 		const base = ch - 3;
 		shadeBlobs(b, cumulus(cw / 2, base, w, h), C.cloud, { bias: 0.3, rough: 0.06, bottom: base, band: 0.25 });
-		return b.toCanvas();
+		return b;
 	}
 
 	// ---------- calque : lointain (Fuji, collines, eau) ----------
@@ -885,10 +999,64 @@
 		for (let y = -1; y <= SBH; y++) {
 			for (let x = -1; x <= SBW; x++) {
 				const c = bf.get(x, y);
-				if (c) buf.set(px + x, py + y, c);
-				else if (bf.get(x - 1, y) || bf.get(x + 1, y) || bf.get(x, y - 1) || bf.get(x, y + 1)) buf.set(px + x, py + y, SAM.ink);
+				let col = c;
+				if (!col && (bf.get(x - 1, y) || bf.get(x + 1, y) || bf.get(x, y - 1) || bf.get(x, y + 1))) col = SAM.ink;
+				const X = px + x;
+				const Y = py + y;
+				if (!col || X < 0 || Y < 0 || X >= W || Y >= H) continue;
+				buf.set(X, Y, col);
+				samMark[Y * W + X] = 1;
+				samPix.push(Y * W + X);
 			}
 		}
+	}
+
+	// ---------- lanterne japonaise (chōchin) suspendue à un poteau, à côté du samouraï ----------
+	const CHO = {
+		x: 116, // axe de la lanterne
+		top: 212, // capuchon du haut
+		post: 125, // poteau en bois
+		cap: rgb("#2a2228"),
+		capHi: rgb("#4a4048"),
+		day: { paper: rgb("#d63e2c"), rib: rgb("#9c271f"), hi: rgb("#f0603c") },
+		night: { paper: rgb("#ff7646"), rib: rgb("#d9502f"), hi: rgb("#ffb26e"), core: rgb("#ffd79a") },
+	};
+	function drawLantern(buf, t) {
+		const wood = C.wood;
+		// Poteau planté dans le sol, avec un bras qui porte la lanterne.
+		buf.rect(CHO.post, CHO.top - 6, 2, 249 - (CHO.top - 6), wood[1]);
+		buf.rect(CHO.post, CHO.top - 6, 1, 249 - (CHO.top - 6), wood[0]);
+		buf.rect(CHO.x - 1, CHO.top - 6, CHO.post - CHO.x + 3, 2, wood[1]);
+		buf.rect(CHO.x - 1, CHO.top - 5, CHO.post - CHO.x + 3, 1, wood[0]);
+		// Elle se balance d'un pixel quand le vent souffle fort.
+		const sway = windAt(t) > 12 ? 1 : 0;
+		const cx = CHO.x + sway;
+		buf.rect(CHO.x, CHO.top - 4, 1, 3, CHO.cap); // cordon
+		const pal = mood.night ? CHO.night : CHO.day;
+		const flick = Math.sin(t * 5.3) + Math.sin(t * 8.1 + 1) * 0.6;
+		// Capuchon du haut.
+		buf.rect(cx - 2, CHO.top - 1, 5, 1, CHO.cap);
+		buf.rect(cx - 3, CHO.top, 7, 2, CHO.cap);
+		buf.rect(cx - 3, CHO.top, 7, 1, CHO.capHi);
+		// Corps en papier, ovale, avec ses côtes horizontales.
+		const BH = 13;
+		for (let j = 0; j < BH; j++) {
+			const y = CHO.top + 2 + j;
+			const half = Math.max(3, Math.round(5.4 * Math.sqrt(1 - Math.pow((j - (BH - 1) / 2) / (BH / 2 + 0.6), 2))));
+			for (let dx = -half; dx <= half; dx++) {
+				let c = j % 3 === 1 ? pal.rib : pal.paper;
+				if (dx === -half || dx === half) c = pal.rib;
+				else if (dx === -half + 2 && j % 3 !== 1) c = pal.hi;
+				if (mood.night && Math.abs(dx) <= 1 && j > 3 && j < BH - 3 && j % 3 !== 1) c = flick > 1.1 ? pal.hi : pal.core;
+				buf.set(cx + dx, y, c);
+			}
+		}
+		// Capuchon du bas et pompon.
+		const by = CHO.top + 2 + BH;
+		buf.rect(cx - 3, by, 7, 2, CHO.cap);
+		buf.rect(cx - 2, by + 2, 5, 1, CHO.cap);
+		buf.rect(cx, by + 3, 1, 3, pal.rib);
+		buf.rect(cx - 1, by + 5, 3, 1, pal.rib);
 	}
 
 	function drawShishi(buf, t) {
@@ -957,7 +1125,8 @@
 	const cctx = cloudCanvas ? cloudCanvas.getContext("2d") : null;
 	const cloudSprites = Array.from({ length: 10 }, () => {
 		const w = rand(34, 100);
-		return { canvas: cloudSprite(w, w * rand(0.38, 0.5)), w, scaled: null };
+		const buf = cloudSprite(w, w * rand(0.38, 0.5));
+		return { buf, canvas: buf.toCanvas(), w, scaled: null };
 	});
 	let cloudScale = 1;
 	let clouds = [];
@@ -989,14 +1158,16 @@
 		};
 	}
 	function populateClouds() {
-		const count = Math.max(3, Math.round(7 * clamp(view.w / W, 0.4, 1)));
+		// Plus de nuages quand il pleut ou qu'il neige.
+		const count = Math.max(3, Math.round((mood.kind ? 11 : 7) * clamp(view.w / W, 0.4, 1)));
 		clouds = Array.from({ length: count }, () => spawnCloud(true)).sort((a, b) => a.speed - b.speed);
 	}
-	function drawClouds(dt) {
+	function drawClouds(dt, t) {
 		if (!cctx) return;
 		const ox = (cloudCanvas.width - W * cloudScale) * view.posX;
 		const oy = cloudCanvas.height - H * cloudScale;
 		cctx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
+		if (mood.kind === "storm") drawBolt(cctx, ox, oy, cloudScale, t);
 		for (let i = 0; i < clouds.length; i++) {
 			const c = clouds[i];
 			c.x -= c.speed * dt;
@@ -1071,8 +1242,10 @@
 	const torii = paintTorii();
 	const skyCanvas = document.getElementById("sky");
 	if (skyCanvas) skyCanvas.getContext("2d").drawImage(paintSky().toCanvas(), 0, 0);
-	const far = paintFar(torii).toCanvas();
-	const front = paintFront(torii).toCanvas();
+	const farBuf = paintFar(torii);
+	const frontBuf = paintFront(torii);
+	let far = farBuf.toCanvas();
+	let front = frontBuf.toCanvas();
 
 	const ctx = sceneCanvas.getContext("2d");
 	const fctx = frontCanvas ? frontCanvas.getContext("2d") : null;
@@ -1115,21 +1288,221 @@
 		drawWater(under, t, dt);
 		drawShishi(over, t);
 		drawSamurai(over, t);
+		drawLantern(over, t);
 		const wind = windAt(t);
 		for (const leaf of leaves) {
 			if (dt) leaf.update(reduceMotion.matches ? dt * 0.5 : dt, t, wind);
 			leaf.draw(leaf.layer.front ? fbuf : over);
 		}
+		if (graded()) {
+			for (const b of [under, over, fbuf]) for (let i = 0; i < b.d.length; i++) if (b.d[i]) b.d[i] = shade(b.d[i], i);
+		}
+		for (const i of samPix) samMark[i] = 0;
+		samPix.length = 0;
+		if (mood.night) drawLanternGlow(over);
+		if (mood.kind) drawWeather(over, t, dt, wind);
 		put(under, underImg, underC.getContext("2d"));
 		put(over, overImg, overC.getContext("2d"));
 
-		drawClouds(dt);
+		drawClouds(dt, t);
 		ctx.clearRect(0, 0, W, H);
 		ctx.drawImage(far, 0, 0);
 		ctx.drawImage(underC, 0, 0);
 		ctx.drawImage(front, 0, 0);
 		ctx.drawImage(overC, 0, 0);
 		if (fctx) put(fbuf, frontImg, fctx);
+	}
+
+	// ---------- météo : pluie, neige, orage ----------
+	let drops = [];
+	let ripples = [];
+	function populateWeather() {
+		drops = [];
+		ripples = [];
+		if (!mood.kind) return;
+		const density = clamp((view.w * view.h) / (W * H), 0.35, 1) * (reduceMotion.matches ? 0.5 : 1);
+		const n = Math.round((mood.kind === "snow" ? 150 : mood.kind === "storm" ? 260 : 170) * density);
+		for (let i = 0; i < n; i++) drops.push(newDrop(true));
+	}
+	function newDrop(initial) {
+		const snow = mood.kind === "snow";
+		return {
+			x: rand(view.x - 30, view.x + view.w + 10),
+			y: initial ? rand(view.y - 10, H) : view.y - rand(2, 30),
+			vy: snow ? rand(10, 22) : rand(170, 230) * (mood.kind === "storm" ? 1.2 : 1),
+			ground: rand(200, H + 4), // où elle touche le sol (perspective)
+			big: rnd() < (snow ? 0.45 : 0.3),
+			phase: rand(0, TAU),
+		};
+	}
+	const RAIN_COL = { day: [rgb("#d4deec"), rgb("#aebdd2")], night: [rgb("#7a88b0"), rgb("#56638c")] };
+	function drawWeather(buf, t, dt, wind) {
+		const snow = mood.kind === "snow";
+		const cols = RAIN_COL[mood.night ? "night" : "day"];
+		const snowCol = mood.night ? rgb("#c4cce4") : C.white;
+		const slant = snow ? 0 : 0.18 + wind * 0.01;
+		for (let i = 0; i < drops.length; i++) {
+			const d = drops[i];
+			if (snow) {
+				d.y += d.vy * dt;
+				d.x += (Math.sin(t * 1.3 + d.phase) * 6 + wind * 0.5) * dt;
+			} else {
+				d.y += d.vy * dt;
+				d.x += d.vy * slant * dt;
+			}
+			if (d.y >= d.ground) {
+				const gx = Math.round(d.x);
+				const gy = Math.round(d.ground);
+				if (!snow && inRiver(gx, gy)) ripples.push({ x: gx, y: gy, age: 0 });
+				else if (!snow && gy < H) buf.set(gx, gy - 1, cols[1]);
+				drops[i] = newDrop(false);
+				continue;
+			}
+			const x = Math.round(d.x);
+			const y = Math.round(d.y);
+			if (snow) {
+				buf.set(x, y, snowCol);
+				if (d.big) {
+					buf.set(x + 1, y, snowCol);
+					buf.set(x, y + 1, snowCol);
+					buf.set(x + 1, y + 1, snowCol);
+				}
+			} else {
+				const len = d.big ? 4 : 3;
+				for (let k = 0; k < len; k++) buf.set(x - Math.round(k * slant), y - k, k === 0 ? cols[0] : cols[1]);
+			}
+		}
+		// Ronds dans l'eau du fleuve.
+		for (let i = ripples.length - 1; i >= 0; i--) {
+			const r = ripples[i];
+			r.age += dt;
+			if (r.age > 0.45) {
+				ripples.splice(i, 1);
+				continue;
+			}
+			const rad = 1 + Math.floor(r.age * 6);
+			const c = mood.night ? rgb("#8796c0") : rgb("#e4f2fb");
+			for (const dx of [-rad, rad]) if (inRiver(r.x + dx, r.y)) buf.set(r.x + dx, r.y, c);
+			if (rad > 1) for (let dx = -rad + 1; dx < rad; dx++) if (inRiver(r.x + dx, r.y - 1)) buf.set(r.x + dx, r.y - 1, c);
+		}
+	}
+
+	// Orage : de petits éclairs ramifiés apparaissent dans le ciel, derrière les nuages.
+	// Aucun flash ni clignotement rapide de l'écran (épilepsie) : l'éclair reste affiché
+	// d'un bloc, puis s'estompe doucement.
+	let nextBolt = 3;
+	let bolt = null;
+	function makeBolt(t) {
+		const segs = [];
+		const grow = (x, y, len, depth) => {
+			for (let i = 0; i < len; i++) {
+				const nx = x + rand(-1.6, 1.6);
+				const ny = y + rand(0.8, 1.6);
+				segs.push([Math.round(nx), Math.round(ny)]);
+				if (depth < 2 && rnd() < 0.05) grow(nx, ny, len * rand(0.3, 0.5), depth + 1);
+				x = nx;
+				y = ny;
+			}
+		};
+		grow(rand(view.x + 30, view.x + view.w - 30), rand(view.y + 4, 40), rand(22, 40), 0);
+		return { start: t, segs };
+	}
+	function drawBolt(g, ox, oy, scale, t) {
+		if (!bolt && t > nextBolt) bolt = makeBolt(t);
+		if (!bolt) return;
+		const k = t - bolt.start;
+		if (k > 0.9) {
+			bolt = null;
+			nextBolt = t + rand(3, 8);
+			return;
+		}
+		const fade = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.45;
+		const s = Math.ceil(scale);
+		g.fillStyle = "rgba(150, 165, 255, " + (0.5 * fade).toFixed(2) + ")";
+		for (const [x, y] of bolt.segs) g.fillRect(Math.round(ox + (x - 1) * scale), Math.round(oy + y * scale), s * 3, s);
+		g.fillStyle = "rgba(246, 244, 255, " + fade.toFixed(2) + ")";
+		for (const [x, y] of bolt.segs) g.fillRect(Math.round(ox + x * scale), Math.round(oy + y * scale), s, s);
+	}
+
+	// Nuit : la lanterne du jardin diffuse un petit halo tramé.
+	function drawLanternGlow(buf) {
+		const [cx, cy] = [459, 226];
+		for (let y = cy - 12; y <= cy + 12; y++) {
+			for (let x = cx - 14; x <= cx + 14; x++) {
+				const d = Math.hypot(x - cx, (y - cy) * 1.2) / 14;
+				if (d < 1 && d > 0.25 && bayer(x, y) < (1 - d) * 0.3 && !buf.get(x, y)) buf.set(x, y, C.lantern.win2);
+			}
+		}
+	}
+
+	// Applique une ambiance : on repeint le ciel et on recolore le décor fixe et les nuages.
+	function setMood(next) {
+		if (next.kind === mood.kind && next.night === mood.night) return;
+		mood = next;
+		gradeCache.clear();
+		if (skyCanvas) {
+			const g = skyCanvas.getContext("2d");
+			g.clearRect(0, 0, W, H);
+			g.drawImage(paintSky().toCanvas(), 0, 0);
+		}
+		far = (graded() ? gradeBuf(farBuf) : farBuf).toCanvas();
+		front = (graded() ? gradeBuf(frontBuf) : frontBuf).toCanvas();
+		for (const c of cloudSprites) c.canvas = (graded() ? gradeBuf(c.buf) : c.buf).toCanvas();
+		document.body.style.backgroundColor = mood.night ? "#141e48" : mood.kind ? "#909fb0" : "";
+		resizeClouds();
+		populateClouds();
+		populateWeather();
+	}
+
+	// Météo du visiteur : sa région est déduite du fuseau horaire du navigateur (aucune géolocalisation),
+	// puis Open-Meteo donne le temps qu'il fait et les heures de lever et de coucher du soleil.
+	// Pour tester : ?meteo=pluie|neige|orage et/ou ?nuit=1.
+	const KINDS = { pluie: "rain", neige: "snow", orage: "storm", rain: "rain", snow: "snow", storm: "storm" };
+	function kindOf(code) {
+		if (code >= 95) return "storm";
+		if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+		if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+		return null;
+	}
+	async function fetchWeather() {
+		const CACHE = "meteo-v1";
+		try {
+			const saved = JSON.parse(localStorage.getItem(CACHE) || "null");
+			if (saved && Date.now() - saved.at < 30 * 60 * 1000) return saved;
+		} catch (e) {}
+		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const zones = await fetch("timezones.json").then((r) => r.json());
+		const pos = zones[tz];
+		if (!pos) throw new Error("fuseau inconnu : " + tz);
+		const url =
+			"https://api.open-meteo.com/v1/forecast?latitude=" + pos[0] + "&longitude=" + pos[1] +
+			"&current=weather_code&daily=sunrise,sunset&timeformat=unixtime&timezone=auto&forecast_days=1";
+		const ctrl = new AbortController();
+		const timer = setTimeout(() => ctrl.abort(), 8000);
+		const data = await fetch(url, { signal: ctrl.signal }).then((r) => {
+			if (!r.ok) throw new Error("Open-Meteo " + r.status);
+			return r.json();
+		});
+		clearTimeout(timer);
+		const result = { at: Date.now(), code: data.current.weather_code, sunrise: data.daily.sunrise[0] * 1000, sunset: data.daily.sunset[0] * 1000 };
+		try {
+			localStorage.setItem(CACHE, JSON.stringify(result));
+		} catch (e) {}
+		return result;
+	}
+	async function updateMood() {
+		const q = new URLSearchParams(location.search);
+		if (q.has("meteo") || q.has("nuit")) {
+			setMood({ kind: KINDS[q.get("meteo")] || null, night: q.get("nuit") === "1" });
+			return;
+		}
+		try {
+			const w = await fetchWeather();
+			const now = Date.now();
+			setMood({ kind: kindOf(w.code), night: now < w.sunrise || now > w.sunset });
+		} catch (e) {
+			// Pas de réseau, service indisponible, fuseau inconnu… : on garde le beau temps de jour.
+		}
 	}
 
 	let rafId = 0;
@@ -1147,6 +1520,7 @@
 		updateView();
 		populate();
 		populateClouds();
+		populateWeather();
 		// Comme dans focus : avec « réduire les animations », on ne fige pas la page
 		// (moins de feuilles, qui tombent plus lentement), sinon rien ne bouge sur le téléphone.
 		last = performance.now() / 1000;
@@ -1155,6 +1529,8 @@
 
 	window.addEventListener("resize", updateView);
 	start();
+	updateMood();
+	setInterval(updateMood, 10 * 60 * 1000); // la nuit tombe, la pluie s'arrête…
 	// Anciens Safari (avant iOS 14) : pas d'addEventListener sur matchMedia, seulement addListener.
 	if (reduceMotion.addEventListener) reduceMotion.addEventListener("change", start);
 	else if (reduceMotion.addListener) reduceMotion.addListener(start);
